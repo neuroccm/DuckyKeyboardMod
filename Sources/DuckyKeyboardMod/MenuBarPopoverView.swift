@@ -39,7 +39,6 @@ struct MenuBarPopoverView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             launchAtLogin.refresh()
-            controller.refreshAccessibilityStatus()
         }
     }
 
@@ -175,27 +174,46 @@ struct MenuBarPopoverView: View {
     // MARK: - Primary Controls
 
     private var primaryControlsCard: some View {
-        VStack(spacing: 8) {
-            Toggle(isOn: $controller.isMappingEnabled) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("PC → Mac Key Mapping")
-                        .font(.system(size: 12.5, weight: .medium))
+        VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Keyboard Mode")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Spacer()
                     Text(mappingSubtitle)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
+
+                HStack(spacing: 6) {
+                    ModeSegmentButton(
+                        title: "Mac Mode",
+                        symbol: "command",
+                        isSelected: controller.isMappingEnabled,
+                        accent: .green
+                    ) {
+                        controller.isMappingEnabled = true
+                    }
+
+                    ModeSegmentButton(
+                        title: "PC Mode",
+                        symbol: "pc",
+                        isSelected: !controller.isMappingEnabled,
+                        accent: .orange
+                    ) {
+                        controller.isMappingEnabled = false
+                    }
+                }
             }
-            .toggleStyle(.switch)
-            .controlSize(.small)
 
             Divider()
 
             Toggle(isOn: $controller.settings.autoMapOnConnect) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Auto-map on USB connect")
-                        .font(.system(size: 12))
+                    Text("Auto-switch to Mac Mode on USB connect")
+                        .font(.system(size: 11.5))
                     Text("Automatically apply Mac layout on plug-in & wake")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -235,38 +253,16 @@ struct MenuBarPopoverView: View {
                         .padding(.leading, 20)
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Toggle("Fn + Del → Mission Control (All Displays)", isOn: $controller.settings.mapFnDeleteToMissionControl)
                         .font(.system(size: 11.5))
 
-                    if controller.settings.mapFnDeleteToMissionControl {
-                        if controller.isAccessibilityTrusted {
-                            HStack(spacing: 4) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 9.5))
-                                    .foregroundStyle(.green)
-                                Text("Native Mission Control trigger active")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.leading, 20)
-                        } else {
-                            HStack(spacing: 6) {
-                                Text("Using HID fallback")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.orange)
-                                Spacer()
-                                Button("Enable Native Trigger") {
-                                    controller.requestAccessibilityPermission()
-                                }
-                                .font(.system(size: 10))
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
-                                .help("Grants Accessibility permission so Fn + Del launches Mission Control reliably on all macOS versions")
-                            }
-                            .padding(.leading, 20)
-                        }
-                    }
+                    Text(controller.isNativeMissionControlActive
+                         ? "Active · Zero-permission native Mission Control hotkey"
+                         : "Zooms out all windows across all displays")
+                        .font(.system(size: 10))
+                        .foregroundStyle(controller.isNativeMissionControlActive ? .green : .secondary)
+                        .padding(.leading, 20)
                 }
 
                 Divider()
@@ -510,12 +506,12 @@ struct MenuBarPopoverView: View {
 
     private var mappingSubtitle: String {
         if !controller.isMappingEnabled {
-            return "Paused — using native PC key layout"
+            return "Native PC layout"
         }
         if controller.activeRules.isEmpty {
-            return "No rules selected — native PC layout"
+            return "No rules selected"
         }
-        return "\(controller.activeRules.count) rules active on Ducky USB"
+        return "\(controller.activeRules.count) rules active"
     }
 
     private var statusAccentColor: Color {
@@ -536,6 +532,39 @@ struct MenuBarPopoverView: View {
         df.dateFormat = "HH:mm:ss"
         return df
     }()
+}
+
+// MARK: - Mac / PC Mode Toggle Button
+
+private struct ModeSegmentButton: View {
+    let title: String
+    let symbol: String
+    let isSelected: Bool
+    let accent: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? accent.opacity(0.18) : Color.primary.opacity(0.05))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(isSelected ? accent.opacity(0.65) : Color.primary.opacity(0.10), lineWidth: 1)
+            )
+            .foregroundStyle(isSelected ? accent : .secondary)
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 // MARK: - Visual Bottom-Row Modifier Strip

@@ -77,17 +77,17 @@ private final class MockDeviceWatcher: DeviceEventMonitor, @unchecked Sendable {
 }
 
 private final class MockMissionControlMonitor: MissionControlHotkeyMonitoring, @unchecked Sendable {
-    var isAccessibilityTrusted: Bool
+    var shouldSucceedStart: Bool
     private(set) var isRunning = false
     private var triggerHandler: (@Sendable () -> Void)?
 
-    init(trusted: Bool = false) {
-        self.isAccessibilityTrusted = trusted
+    init(shouldSucceedStart: Bool = true) {
+        self.shouldSucceedStart = shouldSucceedStart
     }
 
     @discardableResult
     func start(onTrigger: @escaping @Sendable () -> Void) -> Bool {
-        guard isAccessibilityTrusted else { return false }
+        guard shouldSucceedStart else { return false }
         isRunning = true
         triggerHandler = onTrigger
         return true
@@ -96,11 +96,6 @@ private final class MockMissionControlMonitor: MissionControlHotkeyMonitoring, @
     func stop() {
         isRunning = false
         triggerHandler = nil
-    }
-
-    @discardableResult
-    func requestAccessibilityPermission() -> Bool {
-        isAccessibilityTrusted
     }
 
     func simulateF19Trigger() {
@@ -147,7 +142,7 @@ struct KeyboardMapperControllerTests {
         let controller = KeyboardMapperController(
             backend: backend,
             watcher: watcher,
-            missionControlMonitor: MockMissionControlMonitor(trusted: false),
+            missionControlMonitor: MockMissionControlMonitor(shouldSucceedStart: true),
             userDefaults: defaults
         )
 
@@ -196,7 +191,7 @@ struct KeyboardMapperControllerTests {
         let controller = KeyboardMapperController(
             backend: backend,
             watcher: watcher,
-            missionControlMonitor: MockMissionControlMonitor(trusted: false),
+            missionControlMonitor: MockMissionControlMonitor(shouldSucceedStart: true),
             userDefaults: defaults
         )
 
@@ -239,7 +234,7 @@ struct KeyboardMapperControllerTests {
         let controller = KeyboardMapperController(
             backend: backend,
             watcher: watcher,
-            missionControlMonitor: MockMissionControlMonitor(trusted: false),
+            missionControlMonitor: MockMissionControlMonitor(shouldSucceedStart: true),
             userDefaults: defaults
         )
 
@@ -264,7 +259,7 @@ struct KeyboardMapperControllerTests {
         let controller = KeyboardMapperController(
             backend: backend,
             watcher: MockDeviceWatcher(),
-            missionControlMonitor: MockMissionControlMonitor(trusted: false),
+            missionControlMonitor: MockMissionControlMonitor(shouldSucceedStart: true),
             userDefaults: defaults
         )
 
@@ -296,7 +291,7 @@ struct KeyboardMapperControllerTests {
         let controller = KeyboardMapperController(
             backend: backend,
             watcher: MockDeviceWatcher(),
-            missionControlMonitor: MockMissionControlMonitor(trusted: false),
+            missionControlMonitor: MockMissionControlMonitor(shouldSucceedStart: true),
             userDefaults: defaults
         )
 
@@ -309,14 +304,14 @@ struct KeyboardMapperControllerTests {
         #expect(backend.applyCallCount == 2)
     }
 
-    @Test("Mission Control monitor activates F19 trigger when Accessibility is trusted and falls back to HID otherwise")
+    @Test("Zero-permission Mission Control hotkey activates F19 trigger automatically and stops on disconnect")
     func missionControlNativeMonitorLifecycleAndFallback() async throws {
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let backend = MockHIDBackend()
         backend.keyboards = [duckyDevice]
-        let mcMonitor = MockMissionControlMonitor(trusted: false)
+        let mcMonitor = MockMissionControlMonitor(shouldSucceedStart: true)
 
         final class Counter: @unchecked Sendable {
             var count = 0
@@ -331,31 +326,31 @@ struct KeyboardMapperControllerTests {
             userDefaults: defaults
         )
 
-        // Untrusted -> falls back to Consumer Page 0xC0000029F in hidutil
+        // Immediately activates native F19 hotkey with zero permissions
         await controller.refreshDevices(reason: "Initial USB scan")
-        #expect(!controller.isNativeMissionControlActive)
-        #expect(!mcMonitor.isRunning)
-        #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .insert, destination: .missionControl)) == true)
-        #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .home, destination: .volumeUp)) == true)
-        #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .end, destination: .volumeDown)) == true)
-
-        // Grant Accessibility -> switches seamlessly to F19 + native Mission Control monitor
-        mcMonitor.isAccessibilityTrusted = true
-        controller.refreshAccessibilityStatus()
-        await controller.applyCurrentMappingState(reason: "Verify native upgrade")
-
         #expect(controller.isNativeMissionControlActive)
         #expect(mcMonitor.isRunning)
         #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .insert, destination: .f19)) == true)
+        #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .home, destination: .volumeUp)) == true)
+        #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .end, destination: .volumeDown)) == true)
 
         mcMonitor.simulateF19Trigger()
         #expect(launchCounter.count == 1)
 
-        // Unplugging Ducky stops the event tap cleanly
+        // Unplugging Ducky unregisters the hotkey cleanly
         backend.keyboards = []
         await controller.refreshDevices(reason: DeviceMonitorEvent.hidDeviceDisconnected.rawValue)
         #expect(!controller.isNativeMissionControlActive)
         #expect(!mcMonitor.isRunning)
+    }
+
+    @Test("Live zero-permission Carbon RegisterEventHotKey succeeds on macOS")
+    func liveCarbonHotKeyRegistrationSucceeds() {
+        let monitor = CarbonMissionControlMonitor()
+        #expect(monitor.start {})
+        #expect(monitor.isRunning)
+        monitor.stop()
+        #expect(!monitor.isRunning)
     }
 
     @Test("Live read-only hidutil enumeration succeeds on macOS")

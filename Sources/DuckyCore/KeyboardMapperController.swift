@@ -62,7 +62,6 @@ public final class KeyboardMapperController: ObservableObject {
     @Published public private(set) var lastError: String?
     @Published public private(set) var lastSyncDate: Date?
     @Published public private(set) var eventLog: [ActivityLogEntry] = []
-    @Published public private(set) var isAccessibilityTrusted: Bool = false
     @Published public private(set) var isNativeMissionControlActive: Bool = false
 
     /// Master switch for applying PC→Mac mappings while a Ducky One USB keyboard is connected.
@@ -109,15 +108,14 @@ public final class KeyboardMapperController: ObservableObject {
     private let userDefaults: UserDefaults
 
     private var hasStarted = false
-    private var accessibilityPollTask: Task<Void, Never>?
     private let maxLogEntries = 40
 
     public init(
         backend: KeyboardHIDBackend = HIDUtilBackend(),
         watcher: DeviceEventMonitor = IOKitUSBDeviceWatcher(),
         matcher: DuckyDeviceMatcher = DuckyDeviceMatcher(),
-        missionControlMonitor: MissionControlHotkeyMonitoring = CGEventMissionControlMonitor(),
-        missionControlLauncher: @escaping @Sendable () -> Void = { CGEventMissionControlMonitor.launchMissionControl() },
+        missionControlMonitor: MissionControlHotkeyMonitoring = CarbonMissionControlMonitor(),
+        missionControlLauncher: @escaping @Sendable () -> Void = { CarbonMissionControlMonitor.launchMissionControl() },
         userDefaults: UserDefaults = .standard
     ) {
         self.backend = backend
@@ -130,7 +128,6 @@ public final class KeyboardMapperController: ObservableObject {
         let loadedSettings = MappingSettings.load(from: userDefaults)
         self.settings = loadedSettings
         self.isMappingEnabled = loadedSettings.autoMapOnConnect
-        self.isAccessibilityTrusted = missionControlMonitor.isAccessibilityTrusted
     }
 
     public var activeRules: [KeyMappingRule] {
@@ -149,42 +146,6 @@ public final class KeyboardMapperController: ObservableObject {
         guard let device = primaryDuckyKeyboard else { return nil }
         let rules = isMappingEnabled ? activeRules : []
         return backend.equivalentCommand(rules: rules, device: device)
-    }
-
-    /// Refreshes Accessibility trust state and upgrades/downgrades the Mission Control trigger if it changed.
-    public func refreshAccessibilityStatus() {
-        let trusted = missionControlMonitor.isAccessibilityTrusted
-        let previousActive = isNativeMissionControlActive
-        isAccessibilityTrusted = trusted
-        reconcileMissionControlMonitor()
-
-        if previousActive != isNativeMissionControlActive && !detectedDuckyKeyboards.isEmpty && isMappingEnabled && settings.mapFnDeleteToMissionControl {
-            Task { [weak self] in
-                await self?.applyCurrentMappingState(reason: trusted ? "Accessibility granted — activated native Mission Control" : "Accessibility revoked — switched to HID fallback")
-            }
-        }
-    }
-
-    /// Prompts macOS Accessibility permission and polls briefly so the trigger activates as soon as the user enables it.
-    public func requestAccessibilityPermission() {
-        let alreadyTrusted = missionControlMonitor.requestAccessibilityPermission()
-        isAccessibilityTrusted = alreadyTrusted
-        if alreadyTrusted {
-            refreshAccessibilityStatus()
-            return
-        }
-
-        accessibilityPollTask?.cancel()
-        accessibilityPollTask = Task { [weak self] in
-            for _ in 0..<30 {
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                guard !Task.isCancelled, let self else { return }
-                if self.missionControlMonitor.isAccessibilityTrusted {
-                    self.refreshAccessibilityStatus()
-                    return
-                }
-            }
-        }
     }
 
     /// Starts real-time IOKit USB monitoring and performs an immediate initial scan.
@@ -206,8 +167,6 @@ public final class KeyboardMapperController: ObservableObject {
     public func stop() {
         guard hasStarted else { return }
         hasStarted = false
-        accessibilityPollTask?.cancel()
-        accessibilityPollTask = nil
         watcher.stop()
         missionControlMonitor.stop()
         isNativeMissionControlActive = false
@@ -308,7 +267,7 @@ public final class KeyboardMapperController: ObservableObject {
             return
         }
 
-        // Reconcile the Mission Control event tap FIRST so `activeRules` chooses `.f19` vs `.missionControl`.
+        // Register/unregister the zero-permission Carbon F19 hotkey FIRST so `activeRules` selects `.f19`.
         reconcileMissionControlMonitor()
         let rules = activeRules
 
@@ -351,13 +310,9 @@ public final class KeyboardMapperController: ObservableObject {
     }
 
     private func reconcileMissionControlMonitor() {
-        let trusted = missionControlMonitor.isAccessibilityTrusted
-        isAccessibilityTrusted = trusted
-
         let shouldRun = !detectedDuckyKeyboards.isEmpty
             && isMappingEnabled
             && settings.mapFnDeleteToMissionControl
-            && trusted
 
         if shouldRun {
             let launcher = missionControlLauncher
