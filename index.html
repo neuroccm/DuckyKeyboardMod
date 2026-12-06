@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ducky Mac Mapper — Native macOS PC-to-Mac Key Mapper for Ducky One</title>
   <meta name="description" content="Native Swift macOS menu bar utility that detects USB Ducky One keyboards and applies per-device PC-to-Mac HID key mapping with zero permissions.">
+  <link rel="icon" type="image/png" href="Resources/AppIcon.png">
+  <link rel="apple-touch-icon" href="Resources/AppIcon.png">
   <style>
     :root {
       color-scheme: dark;
@@ -82,12 +84,11 @@
     }
 
     .app-icon {
-      width: 58px;
-      height: 58px;
-      border-radius: 14px;
-      object-fit: cover;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      width: 72px;
+      height: 72px;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.5));
     }
 
     h1 {
@@ -294,7 +295,7 @@
       </div>
       <div class="hero-body">
         <div class="brand-row">
-          <img class="app-icon" src="Resources/AppIconSource.png" alt="Ducky Mac Mapper app icon" width="58" height="58">
+          <img class="app-icon" src="Resources/AppIcon.png" alt="Ducky Mac Mapper app icon" width="72" height="72">
           <div>
             <h1>Ducky Mac Mapper</h1>
             <span class="badge">Native Swift · macOS 13+ · v1.0.0 (Build 2)</span>
