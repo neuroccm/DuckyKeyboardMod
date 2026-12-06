@@ -1,6 +1,21 @@
-# Ducky Mac Mapper (`DuckyKeyboardMod`)
+<p align="center">
+  <img src="Resources/AppIcon.png" alt="Ducky Mac Mapper App Icon" width="128" height="128" />
+</p>
 
-A native Swift macOS menu bar utility that automatically detects when a **Ducky One** keyboard (One, One 2, One 2 SF, One 2 Mini, One 2 TKL, One 3, etc.) is connected over **USB** and applies a **PC-to-Mac keyboard mapping** strictly to that keyboard — leaving Apple Magic Keyboards and built-in MacBook keyboards untouched.
+<h1 align="center">Ducky Mac Mapper (<code>DuckyKeyboardMod</code>)</h1>
+
+<p align="center">
+  Native Swift macOS menu bar utility that automatically detects <strong>Ducky One</strong> keyboards on <strong>USB</strong> and applies a scoped <strong>PC → Mac</strong> HID key mapping — leaving Apple Magic Keyboards and built-in MacBook keyboards untouched.
+</p>
+
+<p align="center">
+  <a href="https://neuroccm.github.io/DuckyKeyboardMod/"><strong>Live Project Page</strong></a> ·
+  <a href="https://github.com/neuroccm/DuckyKeyboardMod/releases/latest"><strong>Download DMG</strong></a>
+</p>
+
+<p align="center">
+  <img src="Resources/AboutGraphic.png" alt="Ducky Mac Mapper Hero Graphic" width="760" />
+</p>
 
 ## Features
 
