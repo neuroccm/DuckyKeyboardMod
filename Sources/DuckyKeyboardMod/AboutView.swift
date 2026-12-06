@@ -152,7 +152,7 @@ struct AboutView: View {
                     AboutFeatureRow(
                         icon: "command",
                         title: "Per-Device PC → Mac & Media Shortcuts",
-                        subtitle: "Swaps Alt/⌘, Fn+PgUp/PgDn for selected audio volume, and Fn+Del for Mission Control"
+                        subtitle: "Swaps Alt/⌘, Fn+PgUp/PgDn for selected audio volume, and Fn+↑ for Mission Control"
                     )
                     AboutFeatureRow(
                         icon: "keyboard",

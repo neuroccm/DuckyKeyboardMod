@@ -304,7 +304,7 @@ struct KeyboardMapperControllerTests {
         #expect(backend.applyCallCount == 2)
     }
 
-    @Test("Zero-permission Mission Control hotkey activates F19 trigger automatically and stops on disconnect")
+    @Test("Fn+Up Mission Control monitor activates on connect, leaves Insert untouched, and stops on disconnect")
     func missionControlNativeMonitorLifecycleAndFallback() async throws {
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -326,18 +326,18 @@ struct KeyboardMapperControllerTests {
             userDefaults: defaults
         )
 
-        // Immediately activates native F19 hotkey with zero permissions
+        // Activates Mission Control monitor automatically on connect, without touching Insert
         await controller.refreshDevices(reason: "Initial USB scan")
         #expect(controller.isNativeMissionControlActive)
         #expect(mcMonitor.isRunning)
-        #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .insert, destination: .f19)) == true)
+        #expect(backend.appliedMappings[duckyDevice.id]?.contains(where: { $0.source == .insert }) == false)
         #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .home, destination: .volumeUp)) == true)
         #expect(backend.appliedMappings[duckyDevice.id]?.contains(KeyMappingRule(source: .end, destination: .volumeDown)) == true)
 
         mcMonitor.simulateF19Trigger()
         #expect(launchCounter.count == 1)
 
-        // Unplugging Ducky unregisters the hotkey cleanly
+        // Unplugging Ducky stops the monitor cleanly
         backend.keyboards = []
         await controller.refreshDevices(reason: DeviceMonitorEvent.hidDeviceDisconnected.rawValue)
         #expect(!controller.isNativeMissionControlActive)

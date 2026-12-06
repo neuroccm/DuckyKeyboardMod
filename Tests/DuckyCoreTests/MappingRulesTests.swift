@@ -4,35 +4,30 @@ import Testing
 
 @Suite("MappingRules")
 struct MappingRulesTests {
-    @Test("Default PC-to-Mac settings generate expected Apple HID rules including Volume and Mission Control")
+    @Test("Default PC-to-Mac settings generate expected Apple HID rules including Volume and leaving Insert untouched")
     func defaultPCToMacMappingRules() {
         let settings = MappingSettings()
-        let rules = settings.activeRules(useF19ForMissionControl: false)
+        let rules = settings.activeRules()
 
-        // 2 left + 2 right + 2 Fn volume + 1 Fn Mission Control + 3 F13-F15 + 1 Menu = 11 rules
-        #expect(rules.count == 11)
+        // 2 left + 2 right + 2 Fn volume + 3 F13-F15 + 1 Menu = 10 rules
+        #expect(rules.count == 10)
         #expect(rules.contains(KeyMappingRule(source: .leftAlt, destination: .leftCommand)))
         #expect(rules.contains(KeyMappingRule(source: .leftCommand, destination: .leftAlt)))
         #expect(rules.contains(KeyMappingRule(source: .rightAlt, destination: .rightCommand)))
         #expect(rules.contains(KeyMappingRule(source: .rightCommand, destination: .rightAlt)))
         #expect(rules.contains(KeyMappingRule(source: .home, destination: .volumeUp)))
         #expect(rules.contains(KeyMappingRule(source: .end, destination: .volumeDown)))
-        #expect(rules.contains(KeyMappingRule(source: .insert, destination: .missionControl)))
         #expect(rules.contains(KeyMappingRule(source: .printScreen, destination: .f13)))
         #expect(rules.contains(KeyMappingRule(source: .scrollLock, destination: .f14)))
         #expect(rules.contains(KeyMappingRule(source: .pauseBreak, destination: .f15)))
         #expect(rules.contains(KeyMappingRule(source: .application, destination: .rightCommand)))
+        #expect(!rules.contains(where: { $0.source == .insert }))
 
         let uniqueSources = Set(rules.map(\.source))
         #expect(uniqueSources.count == rules.count)
-
-        // When native Mission Control tap is active, Insert (Fn + Del) routes to F19 instead of 0xC0000029F.
-        let nativeRules = settings.activeRules(useF19ForMissionControl: true)
-        #expect(nativeRules.contains(KeyMappingRule(source: .insert, destination: .f19)))
-        #expect(!nativeRules.contains(KeyMappingRule(source: .insert, destination: .missionControl)))
     }
 
-    @Test("Backward-compatible decoding enables new Fn volume and Mission Control shortcuts for Build 1/2 configs")
+    @Test("Backward-compatible decoding enables Fn volume and Fn+Up Mission Control shortcuts for earlier configs")
     func legacySettingsUpgradeDefaultsNewFnShortcutsOn() throws {
         let legacyJSON = """
         {
@@ -49,7 +44,7 @@ struct MappingRulesTests {
         """
         let decoded = try JSONDecoder().decode(MappingSettings.self, from: Data(legacyJSON.utf8))
         #expect(decoded.mapFnPageUpDownToVolume == true)
-        #expect(decoded.mapFnDeleteToMissionControl == true)
+        #expect(decoded.mapFnUpArrowToMissionControl == true)
         #expect(decoded.capsLockBehavior == .escape)
         #expect(decoded.swapRightAltAndCommand == false)
     }
@@ -148,7 +143,7 @@ struct MappingRulesTests {
             swapRightAltAndCommand: false,
             mapPrintScreenClusterToF13F15: false,
             mapFnPageUpDownToVolume: false,
-            mapFnDeleteToMissionControl: false,
+            mapFnUpArrowToMissionControl: false,
             menuKeyBehavior: .unchanged,
             capsLockBehavior: .leftControl,
             swapIsoSectionAndGrave: true,

@@ -185,7 +185,7 @@ public struct MappingSettings: Codable, Equatable, Sendable {
     public var swapRightAltAndCommand: Bool
     public var mapPrintScreenClusterToF13F15: Bool
     public var mapFnPageUpDownToVolume: Bool
-    public var mapFnDeleteToMissionControl: Bool
+    public var mapFnUpArrowToMissionControl: Bool
     public var menuKeyBehavior: MenuKeyBehavior
     public var capsLockBehavior: CapsLockBehavior
     public var swapIsoSectionAndGrave: Bool
@@ -200,7 +200,7 @@ public struct MappingSettings: Codable, Equatable, Sendable {
         swapRightAltAndCommand: Bool = true,
         mapPrintScreenClusterToF13F15: Bool = true,
         mapFnPageUpDownToVolume: Bool = true,
-        mapFnDeleteToMissionControl: Bool = true,
+        mapFnUpArrowToMissionControl: Bool = true,
         menuKeyBehavior: MenuKeyBehavior = .rightCommand,
         capsLockBehavior: CapsLockBehavior = .unchanged,
         swapIsoSectionAndGrave: Bool = false,
@@ -212,7 +212,7 @@ public struct MappingSettings: Codable, Equatable, Sendable {
         self.swapRightAltAndCommand = swapRightAltAndCommand
         self.mapPrintScreenClusterToF13F15 = mapPrintScreenClusterToF13F15
         self.mapFnPageUpDownToVolume = mapFnPageUpDownToVolume
-        self.mapFnDeleteToMissionControl = mapFnDeleteToMissionControl
+        self.mapFnUpArrowToMissionControl = mapFnUpArrowToMissionControl
         self.menuKeyBehavior = menuKeyBehavior
         self.capsLockBehavior = capsLockBehavior
         self.swapIsoSectionAndGrave = swapIsoSectionAndGrave
@@ -228,7 +228,7 @@ public struct MappingSettings: Codable, Equatable, Sendable {
         swapRightAltAndCommand = try container.decodeIfPresent(Bool.self, forKey: .swapRightAltAndCommand) ?? true
         mapPrintScreenClusterToF13F15 = try container.decodeIfPresent(Bool.self, forKey: .mapPrintScreenClusterToF13F15) ?? true
         mapFnPageUpDownToVolume = try container.decodeIfPresent(Bool.self, forKey: .mapFnPageUpDownToVolume) ?? true
-        mapFnDeleteToMissionControl = try container.decodeIfPresent(Bool.self, forKey: .mapFnDeleteToMissionControl) ?? true
+        mapFnUpArrowToMissionControl = try container.decodeIfPresent(Bool.self, forKey: .mapFnUpArrowToMissionControl) ?? true
         menuKeyBehavior = try container.decodeIfPresent(MenuKeyBehavior.self, forKey: .menuKeyBehavior) ?? .rightCommand
         capsLockBehavior = try container.decodeIfPresent(CapsLockBehavior.self, forKey: .capsLockBehavior) ?? .unchanged
         swapIsoSectionAndGrave = try container.decodeIfPresent(Bool.self, forKey: .swapIsoSectionAndGrave) ?? false
@@ -237,10 +237,7 @@ public struct MappingSettings: Codable, Equatable, Sendable {
     }
 
     /// Generates the deduplicated list of `KeyMappingRule` entries for macOS HID remapping.
-    /// - Parameter useF19ForMissionControl: When `true` (Accessibility event tap active), maps Ducky `Fn + Del`
-    ///   (`Insert`) to `F19` so `MissionControlHotkeyMonitor` launches Mission Control reliably on all macOS versions.
-    ///   When `false`, falls back to Consumer Page `ACDesktopShowAllWindows` (`0xC0000029F`) directly in `hidutil`.
-    public func activeRules(useF19ForMissionControl: Bool = false) -> [KeyMappingRule] {
+    public func activeRules() -> [KeyMappingRule] {
         var rules: [KeyMappingRule] = []
 
         if swapLeftAltAndCommand {
@@ -257,12 +254,6 @@ public struct MappingSettings: Codable, Equatable, Sendable {
             // Ducky One 2 SF Fn + PgUp emits Home (0x4A); Fn + PgDn emits End (0x4D).
             rules.append(KeyMappingRule(source: .home, destination: .volumeUp))
             rules.append(KeyMappingRule(source: .end, destination: .volumeDown))
-        }
-
-        if mapFnDeleteToMissionControl {
-            // Ducky One 2 SF Fn + Del emits Insert (0x49).
-            let target: HIDKeyCode = useF19ForMissionControl ? .f19 : .missionControl
-            rules.append(KeyMappingRule(source: .insert, destination: target))
         }
 
         if mapPrintScreenClusterToF13F15 {

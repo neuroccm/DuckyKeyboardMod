@@ -42,44 +42,71 @@ struct MenuBarPopoverView: View {
         }
     }
 
-    // MARK: - Header
+    // MARK: - Header (Pinned Top Bar with Mac / PC Toggle)
 
     private var headerSection: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(statusAccentColor.opacity(0.16))
-                    .frame(width: 34, height: 34)
-                Image(systemName: controller.status.isMapped ? "keyboard.fill" : "keyboard")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(statusAccentColor)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Ducky Mac Mapper")
-                    .font(.system(size: 13.5, weight: .semibold))
-
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(statusAccentColor)
-                        .frame(width: 7, height: 7)
-                    Text(controller.status.headline)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(statusAccentColor.opacity(0.16))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: controller.status.isMapped ? "keyboard.fill" : "keyboard")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(statusAccentColor)
                 }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text("Ducky Mac Mapper")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text("b\(AppBuildInfo.buildNumber)")
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    }
+
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(statusAccentColor)
+                            .frame(width: 7, height: 7)
+                        Text(controller.status.headline)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    Task { await controller.refreshDevices(reason: "Manual refresh") }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .buttonStyle(.borderless)
+                .help("Rescan USB keyboards")
             }
 
-            Spacer()
+            // Always-visible pinned Mac / PC mode toggle right in the toolbar popover header
+            HStack(spacing: 8) {
+                Picker("Keyboard Mode", selection: $controller.isMappingEnabled) {
+                    Text("⌘ Mac Mode").tag(true)
+                    Text("PC Mode").tag(false)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .controlSize(.regular)
 
-            Button {
-                Task { await controller.refreshDevices(reason: "Manual refresh") }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
+                Toggle("", isOn: $controller.isMappingEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help(controller.isMappingEnabled ? "Switch to PC Mode" : "Switch to Mac Mode")
             }
-            .buttonStyle(.borderless)
-            .help("Rescan USB keyboards")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -174,52 +201,17 @@ struct MenuBarPopoverView: View {
     // MARK: - Primary Controls
 
     private var primaryControlsCard: some View {
-        VStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Keyboard Mode")
-                        .font(.system(size: 12.5, weight: .semibold))
-                    Spacer()
-                    Text(mappingSubtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-
-                HStack(spacing: 6) {
-                    ModeSegmentButton(
-                        title: "Mac Mode",
-                        symbol: "command",
-                        isSelected: controller.isMappingEnabled,
-                        accent: .green
-                    ) {
-                        controller.isMappingEnabled = true
-                    }
-
-                    ModeSegmentButton(
-                        title: "PC Mode",
-                        symbol: "pc",
-                        isSelected: !controller.isMappingEnabled,
-                        accent: .orange
-                    ) {
-                        controller.isMappingEnabled = false
-                    }
-                }
+        Toggle(isOn: $controller.settings.autoMapOnConnect) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Auto-switch to Mac Mode on USB connect")
+                    .font(.system(size: 11.5, weight: .medium))
+                Text("Automatically apply Mac layout on plug-in & wake")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
             }
-
-            Divider()
-
-            Toggle(isOn: $controller.settings.autoMapOnConnect) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Auto-switch to Mac Mode on USB connect")
-                        .font(.system(size: 11.5))
-                    Text("Automatically apply Mac layout on plug-in & wake")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .toggleStyle(.switch)
-            .controlSize(.small)
         }
+        .toggleStyle(.switch)
+        .controlSize(.small)
         .padding(11)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -254,11 +246,11 @@ struct MenuBarPopoverView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Toggle("Fn + Del → Mission Control (All Displays)", isOn: $controller.settings.mapFnDeleteToMissionControl)
+                    Toggle("Fn + ↑ (Up Arrow) → Mission Control", isOn: $controller.settings.mapFnUpArrowToMissionControl)
                         .font(.system(size: 11.5))
 
                     Text(controller.isNativeMissionControlActive
-                         ? "Active · Zero-permission native Mission Control hotkey"
+                         ? "Active · Zooms out all windows across all displays"
                          : "Zooms out all windows across all displays")
                         .font(.system(size: 10))
                         .foregroundStyle(controller.isNativeMissionControlActive ? .green : .secondary)
@@ -532,39 +524,6 @@ struct MenuBarPopoverView: View {
         df.dateFormat = "HH:mm:ss"
         return df
     }()
-}
-
-// MARK: - Mac / PC Mode Toggle Button
-
-private struct ModeSegmentButton: View {
-    let title: String
-    let symbol: String
-    let isSelected: Bool
-    let accent: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11.5, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isSelected ? accent.opacity(0.18) : Color.primary.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isSelected ? accent.opacity(0.65) : Color.primary.opacity(0.10), lineWidth: 1)
-            )
-            .foregroundStyle(isSelected ? accent : .secondary)
-        }
-        .buttonStyle(.plain)
-    }
 }
 
 // MARK: - Visual Bottom-Row Modifier Strip

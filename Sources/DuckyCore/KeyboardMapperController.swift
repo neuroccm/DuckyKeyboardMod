@@ -80,9 +80,8 @@ public final class KeyboardMapperController: ObservableObject {
             guard oldValue != settings else { return }
             settings.save(to: userDefaults)
             let scopeChanged = oldValue.matchAnyDuckyUSBKeyboard != settings.matchAnyDuckyUSBKeyboard
-            let rulesChanged = oldValue.activeRules(useF19ForMissionControl: isNativeMissionControlActive)
-                != settings.activeRules(useF19ForMissionControl: isNativeMissionControlActive)
-                || oldValue.mapFnDeleteToMissionControl != settings.mapFnDeleteToMissionControl
+            let rulesChanged = oldValue.activeRules() != settings.activeRules()
+            let missionControlChanged = oldValue.mapFnUpArrowToMissionControl != settings.mapFnUpArrowToMissionControl
             let autoMapTurnedOn = !oldValue.autoMapOnConnect && settings.autoMapOnConnect
 
             Task { [weak self] in
@@ -93,7 +92,7 @@ public final class KeyboardMapperController: ObservableObject {
                     self.isMappingEnabled = true
                 } else if rulesChanged && self.isMappingEnabled && !self.detectedDuckyKeyboards.isEmpty {
                     await self.applyCurrentMappingState(reason: "Updated key mapping rules")
-                } else if !self.settings.mapFnDeleteToMissionControl {
+                } else if missionControlChanged {
                     self.reconcileMissionControlMonitor()
                 }
             }
@@ -131,7 +130,7 @@ public final class KeyboardMapperController: ObservableObject {
     }
 
     public var activeRules: [KeyMappingRule] {
-        settings.activeRules(useF19ForMissionControl: isNativeMissionControlActive)
+        settings.activeRules()
     }
 
     public var primaryDuckyKeyboard: HIDKeyboardDevice? {
@@ -312,7 +311,7 @@ public final class KeyboardMapperController: ObservableObject {
     private func reconcileMissionControlMonitor() {
         let shouldRun = !detectedDuckyKeyboards.isEmpty
             && isMappingEnabled
-            && settings.mapFnDeleteToMissionControl
+            && settings.mapFnUpArrowToMissionControl
 
         if shouldRun {
             let launcher = missionControlLauncher
