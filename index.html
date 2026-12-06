@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ducky Mac Mapper — Native macOS PC-to-Mac Key Mapper for Ducky One</title>
+  <meta name="description" content="Native Swift macOS menu bar utility that detects USB Ducky One keyboards and applies per-device PC-to-Mac HID key mapping with zero permissions.">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c0e14;
+      --surface: #151923;
+      --surface-border: rgba(255, 255, 255, 0.09);
+      --text: #eef1f7;
+      --muted: #98a2b3;
+      --accent: #f6b93b;
+      --accent-soft: rgba(246, 185, 59, 0.14);
+      --green: #34d399;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(1000px 520px at 50% -10%, rgba(246, 185, 59, 0.11), transparent 65%), var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    main {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: clamp(24px, 5vw, 56px) 20px 64px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .hero-media {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #0a0c11;
+      overflow: hidden;
+    }
+
+    .hero-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .hero-media::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 45%;
+      background: linear-gradient(to top, var(--surface), transparent);
+      pointer-events: none;
+    }
+
+    .hero-body {
+      padding: clamp(20px, 4vw, 34px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .app-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 14px;
+      object-fit: cover;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.5rem, 3vw, 2.05rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid rgba(246, 185, 59, 0.28);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.02rem;
+      max-width: 66ch;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      text-decoration: none;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+
+    .btn:hover { transform: translateY(-1px); opacity: 0.95; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #111318;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border: 1px solid var(--surface-border);
+    }
+
+    .section {
+      margin-top: 28px;
+    }
+
+    .section-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 0 0 12px;
+    }
+
+    .keymap-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .key-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    kbd {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 68px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: #1e2330;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-bottom-width: 3px;
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    kbd small {
+      font-size: 0.68rem;
+      font-weight: 500;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    kbd.mapped {
+      background: var(--accent-soft);
+      border-color: rgba(246, 185, 59, 0.45);
+      color: var(--accent);
+    }
+
+    kbd.space { min-width: 120px; }
+
+    .toggle-btn {
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .toggle-btn[aria-pressed="false"] {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      border-color: var(--surface-border);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 1rem;
+      font-weight: 650;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    pre {
+      margin: 0;
+      padding: 16px 18px;
+      border-radius: var(--radius);
+      background: #10131c;
+      border: 1px solid var(--surface-border);
+      overflow-x: auto;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.86rem;
+      color: #dbe3f4;
+    }
+
+    footer {
+      margin-top: 34px;
+      padding-top: 18px;
+      border-top: 1px solid var(--surface-border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <article class="hero">
+      <div class="hero-media">
+        <img src="Resources/AboutGraphic.png" alt="Compact mechanical Ducky keyboard with glowing Mac modifier keys" fetchpriority="high">
+      </div>
+      <div class="hero-body">
+        <div class="brand-row">
+          <img class="app-icon" src="Resources/AppIconSource.png" alt="Ducky Mac Mapper app icon" width="58" height="58">
+          <div>
+            <h1>Ducky Mac Mapper</h1>
+            <span class="badge">Native Swift · macOS 13+ · v1.0.0 (Build 2)</span>
+          </div>
+        </div>
+        <p class="lead">
+          A lightweight macOS menu bar app that automatically detects <strong>Ducky One</strong> keyboards on USB
+          and applies a per-device <strong>PC → Mac</strong> HID key mapping — leaving Apple Magic Keyboards and built-in Mac keyboards untouched.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/neuroccm/DuckyKeyboardMod/releases/latest">Download DMG</a>
+          <a class="btn btn-secondary" href="https://github.com/neuroccm/DuckyKeyboardMod">View Source on GitHub</a>
+        </div>
+      </div>
+    </article>
+
+    <section class="section" aria-label="Bottom row modifier mapping preview">
+      <h2 class="section-title">PC → Mac Bottom-Row Mapping</h2>
+      <div class="keymap-card">
+        <div class="key-row" id="keyRow">
+          <kbd>⌃ Ctrl<small>PC Ctrl</small></kbd>
+          <kbd class="mapped" id="keyWin">⌥ Opt<small>PC Win</small></kbd>
+          <kbd class="mapped" id="keyAlt">⌘ Cmd<small>PC Alt</small></kbd>
+          <kbd class="space">Space<small>Space</small></kbd>
+        </div>
+        <button class="toggle-btn" id="modeToggle" type="button" aria-pressed="true">Mac Mapping: ON</button>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Key features">
+      <h2 class="section-title">Highlights</h2>
+      <div class="grid">
+        <div class="card">
+          <h2>Instant USB Detection</h2>
+          <p>Uses native IOKit <code>IOHIDEventService</code> notifications for real-time plug/unplug detection and sleep/wake recovery across Ducky One, One 2, One 2 SF, Mini, TKL, and One 3.</p>
+        </div>
+        <div class="card">
+          <h2>Zero Permissions Required</h2>
+          <p>Applies macOS <code>UserKeyMapping</code> (TN2450) scoped strictly to the Ducky keyboard's USB VendorID, ProductID, and LocationID — no Accessibility or Input Monitoring prompts.</p>
+        </div>
+        <div class="card">
+          <h2>Customizable Menu Bar UI</h2>
+          <p>Toggle Left/Right Alt↔⌘, PrtSc/ScrLk/Pause→F13–F15, Menu key, Caps Lock, ISO §↔`, Launch at Login, and automatic PC layout restore on quit.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-label="Build from source">
+      <h2 class="section-title">Build Locally</h2>
+      <pre><code>git clone https://github.com/neuroccm/DuckyKeyboardMod.git
+cd DuckyKeyboardMod
+./scripts/build-dmg.sh --desktop</code></pre>
+    </section>
+
+    <footer>
+      <span>Ducky Mac Mapper · Swift &amp; SwiftUI for macOS</span>
+      <a href="https://github.com/neuroccm/DuckyKeyboardMod">github.com/neuroccm/DuckyKeyboardMod</a>
+    </footer>
+  </main>
+
+  <script>
+    const btn = document.getElementById("modeToggle");
+    const keyWin = document.getElementById("keyWin");
+    const keyAlt = document.getElementById("keyAlt");
+
+    btn.addEventListener("click", () => {
+      const mapped = btn.getAttribute("aria-pressed") !== "true";
+      btn.setAttribute("aria-pressed", String(mapped));
+      btn.textContent = mapped ? "Mac Mapping: ON" : "Mac Mapping: OFF";
+      keyWin.classList.toggle("mapped", mapped);
+      keyAlt.classList.toggle("mapped", mapped);
+      keyWin.innerHTML = mapped ? "⌥ Opt<small>PC Win</small>" : "⌘ Win<small>PC Win</small>";
+      keyAlt.innerHTML = mapped ? "⌘ Cmd<small>PC Alt</small>" : "⌥ Alt<small>PC Alt</small>";
+    });
+  </script>
+</body>
+</html>
