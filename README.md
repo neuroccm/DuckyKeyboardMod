@@ -28,6 +28,8 @@
 - **Customizable PC → Mac Mapping Rules:**
   - Swap **Left Alt ↔ Left ⌘ Command (Win)** (default: ON)
   - Swap **Right Alt ↔ Right ⌘ Command (Win)** (default: ON)
+  - **`Fn + PgUp` / `Fn + PgDn` → Volume Up / Volume Down** on the currently selected macOS audio output with native HUD & key repeat (default: ON)
+  - **`Fn + Del` → Mission Control** (all windows zoomed out across all displays — uses HID fallback out of the box and upgrades seamlessly to native `Mission Control.app` launch with Accessibility enabled; default: ON)
   - Map **Print Screen / Scroll Lock / Pause → F13 / F14 / F15** (default: ON)
   - Remap **Menu (App) key** → Right ⌘ Command, Right ⌥ Option, or Unchanged (default: Right ⌘)
   - Optional **Caps Lock** → ⎋ Escape or ⌃ Left Control

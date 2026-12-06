@@ -151,8 +151,8 @@ struct AboutView: View {
                     )
                     AboutFeatureRow(
                         icon: "command",
-                        title: "Zero-Latency Per-Device Mapping",
-                        subtitle: "Scoped macOS UserKeyMapping (TN2450) — no Accessibility permission required"
+                        title: "Per-Device PC → Mac & Media Shortcuts",
+                        subtitle: "Swaps Alt/⌘, Fn+PgUp/PgDn for selected audio volume, and Fn+Del for Mission Control"
                     )
                     AboutFeatureRow(
                         icon: "keyboard",

@@ -39,6 +39,7 @@ struct MenuBarPopoverView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             launchAtLogin.refresh()
+            controller.refreshAccessibilityStatus()
         }
     }
 
@@ -222,6 +223,53 @@ struct MenuBarPopoverView: View {
 
                 Toggle("Swap Right Alt ↔ Right ⌘ Command (Win)", isOn: $controller.settings.swapRightAltAndCommand)
                     .font(.system(size: 11.5))
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle("Fn + PgUp / PgDn → Volume Up / Down", isOn: $controller.settings.mapFnPageUpDownToVolume)
+                        .font(.system(size: 11.5))
+                    Text("Adjusts currently selected macOS audio output")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 20)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Fn + Del → Mission Control (All Displays)", isOn: $controller.settings.mapFnDeleteToMissionControl)
+                        .font(.system(size: 11.5))
+
+                    if controller.settings.mapFnDeleteToMissionControl {
+                        if controller.isAccessibilityTrusted {
+                            HStack(spacing: 4) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.green)
+                                Text("Native Mission Control trigger active")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.leading, 20)
+                        } else {
+                            HStack(spacing: 6) {
+                                Text("Using HID fallback")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.orange)
+                                Spacer()
+                                Button("Enable Native Trigger") {
+                                    controller.requestAccessibilityPermission()
+                                }
+                                .font(.system(size: 10))
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .help("Grants Accessibility permission so Fn + Del launches Mission Control reliably on all macOS versions")
+                            }
+                            .padding(.leading, 20)
+                        }
+                    }
+                }
+
+                Divider()
 
                 Toggle("PrtSc / ScrLk / Pause → F13 / F14 / F15", isOn: $controller.settings.mapPrintScreenClusterToF13F15)
                     .font(.system(size: 11.5))
