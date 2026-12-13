@@ -201,7 +201,13 @@ struct KeyboardMapperControllerTests {
         controller.isMappingEnabled = false
         await controller.applyCurrentMappingState(reason: "Test pause")
         #expect(controller.status == .duckyDetectedUnmapped(count: 1))
-        #expect(backend.clearCallCount >= 1)
+        let clearCountAfterPause = backend.clearCallCount
+        #expect(clearCountAfterPause >= 1)
+
+        // Unrelated USB HID churn while paused should not redundantly re-clear or spam logs
+        await controller.refreshDevices(reason: DeviceMonitorEvent.hidDeviceConnected.rawValue)
+        #expect(controller.status == .duckyDetectedUnmapped(count: 1))
+        #expect(backend.clearCallCount == clearCountAfterPause)
 
         controller.isMappingEnabled = true
         await controller.applyCurrentMappingState(reason: "Test resume")
@@ -342,6 +348,61 @@ struct KeyboardMapperControllerTests {
         await controller.refreshDevices(reason: DeviceMonitorEvent.hidDeviceDisconnected.rawValue)
         #expect(!controller.isNativeMissionControlActive)
         #expect(!mcMonitor.isRunning)
+    }
+
+    @Test("Custom USB keyboard approval maps unrecognized USB keyboards, ignores Bluetooth, and cleanly restores on removal")
+    func customUSBKeyboardApprovalLifecycle() async throws {
+        let (defaults, suite) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let customUSB = HIDKeyboardDevice(
+            productName: "Custom Mechanical Keyboard",
+            manufacturer: "OEM",
+            vendorID: 0x1234,
+            productID: 0x5678,
+            locationID: 999,
+            transport: "USB",
+            serviceRegistryIDs: [0x100009999]
+        )
+        let backend = MockHIDBackend()
+        backend.keyboards = [magicKeyboard, customUSB]
+
+        let controller = KeyboardMapperController(
+            backend: backend,
+            watcher: MockDeviceWatcher(),
+            missionControlMonitor: MockMissionControlMonitor(shouldSucceedStart: true),
+            userDefaults: defaults
+        )
+
+        await controller.refreshDevices(reason: "Initial USB scan")
+        #expect(controller.status == .noDuckyDetected)
+        #expect(controller.unmatchedUSBKeyboards == [customUSB])
+
+        // Non-USB Bluetooth keyboard cannot be custom-approved
+        controller.approveCustomKeyboard(magicKeyboard)
+        #expect(controller.settings.customHardwareIDs.isEmpty)
+
+        // Approving the USB keyboard matches and maps it
+        controller.approveCustomKeyboard(customUSB)
+        await controller.refreshDevices(reason: "Updated device match scope")
+        #expect(controller.isCustomApproved(customUSB))
+        #expect(controller.matchReason(for: customUSB) == .customApprovedUSBID)
+        #expect(controller.status == .duckyDetectedMapped(count: 1))
+        #expect(backend.appliedMappings[customUSB.id] == controller.activeRules)
+        #expect(backend.appliedMappings[magicKeyboard.id] == nil)
+
+        // Removing custom approval clears its mapping and restores PC layout
+        controller.removeCustomKeyboard(customUSB)
+        await controller.refreshDevices(reason: "Updated device match scope")
+        #expect(!controller.isCustomApproved(customUSB))
+        #expect(controller.status == .noDuckyDetected)
+        #expect(backend.appliedMappings[customUSB.id] == [])
+    }
+
+    @Test("Live read-only IOKit IOUSBHostDevice enumeration succeeds on macOS")
+    func liveReadOnlyIOUSBEnumerationSucceeds() {
+        let devices = IOUSBMetadataReader.readConnectedUSBDevices()
+        #expect(!devices.isEmpty)
     }
 
     @Test("Live zero-permission Carbon RegisterEventHotKey succeeds on macOS")

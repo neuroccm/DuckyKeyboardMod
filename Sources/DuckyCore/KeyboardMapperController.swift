@@ -69,8 +69,8 @@ public final class KeyboardMapperController: ObservableObject {
         didSet {
             guard oldValue != isMappingEnabled else { return }
             let enabled = isMappingEnabled
-            Task { [weak self] in
-                await self?.applyCurrentMappingState(reason: enabled ? "User enabled Mac mapping" : "User paused Mac mapping")
+            enqueueOperation { controller in
+                await controller.applyCurrentMappingState(reason: enabled ? "User enabled Mac mapping" : "User paused Mac mapping")
             }
         }
     }
@@ -80,20 +80,20 @@ public final class KeyboardMapperController: ObservableObject {
             guard oldValue != settings else { return }
             settings.save(to: userDefaults)
             let scopeChanged = oldValue.matchAnyDuckyUSBKeyboard != settings.matchAnyDuckyUSBKeyboard
+                || Set(oldValue.customHardwareIDs) != Set(settings.customHardwareIDs)
             let rulesChanged = oldValue.activeRules() != settings.activeRules()
             let missionControlChanged = oldValue.mapFnUpArrowToMissionControl != settings.mapFnUpArrowToMissionControl
             let autoMapTurnedOn = !oldValue.autoMapOnConnect && settings.autoMapOnConnect
 
-            Task { [weak self] in
-                guard let self else { return }
+            enqueueOperation { controller in
                 if scopeChanged {
-                    await self.refreshDevices(reason: "Updated device match scope")
-                } else if autoMapTurnedOn && !self.detectedDuckyKeyboards.isEmpty && !self.isMappingEnabled {
-                    self.isMappingEnabled = true
-                } else if rulesChanged && self.isMappingEnabled && !self.detectedDuckyKeyboards.isEmpty {
-                    await self.applyCurrentMappingState(reason: "Updated key mapping rules")
+                    await controller.refreshDevices(reason: "Updated device match scope")
+                } else if autoMapTurnedOn && !controller.detectedDuckyKeyboards.isEmpty && !controller.isMappingEnabled {
+                    controller.isMappingEnabled = true
+                } else if rulesChanged && controller.isMappingEnabled && !controller.detectedDuckyKeyboards.isEmpty {
+                    await controller.applyCurrentMappingState(reason: "Updated key mapping rules")
                 } else if missionControlChanged {
-                    self.reconcileMissionControlMonitor()
+                    controller.reconcileMissionControlMonitor()
                 }
             }
         }
@@ -107,6 +107,7 @@ public final class KeyboardMapperController: ObservableObject {
     private let userDefaults: UserDefaults
 
     private var hasStarted = false
+    private var serializedTask: Task<Void, Never>?
     private let maxLogEntries = 40
 
     public init(
@@ -138,7 +139,42 @@ public final class KeyboardMapperController: ObservableObject {
     }
 
     public func matchReason(for device: HIDKeyboardDevice) -> DuckyMatchReason {
-        matcher.evaluate(device, matchAnyDucky: settings.matchAnyDuckyUSBKeyboard)
+        matcher.evaluate(
+            device,
+            matchAnyDucky: settings.matchAnyDuckyUSBKeyboard,
+            customHardwareIDs: Set(settings.customHardwareIDs)
+        )
+    }
+
+    public func isCustomApproved(_ device: HIDKeyboardDevice) -> Bool {
+        guard device.isUSB else { return false }
+        let pair = DuckyDeviceMatcher.HardwareIDPair(vendorID: device.vendorID, productID: device.productID)
+        return settings.customHardwareIDs.contains(pair)
+    }
+
+    /// Manually approves a connected USB keyboard's `(VendorID, ProductID)` so it is always recognized and mapped.
+    /// Non-USB devices (such as Bluetooth Apple Magic Keyboards or built-in SPI keyboards) are ignored.
+    public func approveCustomKeyboard(_ device: HIDKeyboardDevice) {
+        guard device.isUSB else { return }
+        let pair = DuckyDeviceMatcher.HardwareIDPair(vendorID: device.vendorID, productID: device.productID)
+        guard !settings.customHardwareIDs.contains(pair) else { return }
+        settings.customHardwareIDs.append(pair)
+        appendLog("Added custom USB keyboard \(device.productName) (\(device.hardwareIdentifier))")
+    }
+
+    /// Removes a previously user-approved `(VendorID, ProductID)` and restores its PC layout if no longer auto-matched.
+    public func removeCustomKeyboard(_ device: HIDKeyboardDevice) {
+        let pair = DuckyDeviceMatcher.HardwareIDPair(vendorID: device.vendorID, productID: device.productID)
+        guard settings.customHardwareIDs.contains(pair) else { return }
+        settings.customHardwareIDs.removeAll { $0 == pair }
+        appendLog("Removed custom USB keyboard \(device.productName) (\(device.hardwareIdentifier))")
+    }
+
+    /// Unmatched USB keyboards currently connected (useful for one-click manual approval if an exotic VID/PID appears).
+    public var unmatchedUSBKeyboards: [HIDKeyboardDevice] {
+        allKeyboards.filter { kb in
+            kb.isUSB && !matchReason(for: kb).isMatch
+        }
     }
 
     public func equivalentDiagnosticCommand() -> String? {
@@ -154,21 +190,34 @@ public final class KeyboardMapperController: ObservableObject {
 
         watcher.start { [weak self] event in
             Task { @MainActor [weak self] in
-                await self?.refreshDevices(reason: event.rawValue)
+                self?.enqueueOperation { controller in
+                    await controller.refreshDevices(reason: event.rawValue)
+                }
             }
         }
 
-        Task { [weak self] in
-            await self?.refreshDevices(reason: "Initial USB scan")
+        enqueueOperation { controller in
+            await controller.refreshDevices(reason: "Initial USB scan")
         }
     }
 
     public func stop() {
         guard hasStarted else { return }
         hasStarted = false
+        serializedTask?.cancel()
+        serializedTask = nil
         watcher.stop()
         missionControlMonitor.stop()
         isNativeMissionControlActive = false
+    }
+
+    private func enqueueOperation(_ work: @escaping @MainActor (KeyboardMapperController) async -> Void) {
+        let previous = serializedTask
+        serializedTask = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+            await work(self)
+        }
     }
 
     /// Re-enumerates connected keyboards, detects USB Ducky One devices, and reconciles mapping state.
@@ -177,8 +226,13 @@ public final class KeyboardMapperController: ObservableObject {
             let keyboards = try await backend.listAllKeyboards()
             let previousDuckyByID = Dictionary(uniqueKeysWithValues: detectedDuckyKeyboards.map { ($0.id, $0) })
             let previousDuckyIDs = Set(previousDuckyByID.keys)
+            let customIDs = Set(settings.customHardwareIDs)
             let matched = keyboards.filter {
-                matcher.isMatch($0, matchAnyDucky: settings.matchAnyDuckyUSBKeyboard)
+                matcher.isMatch(
+                    $0,
+                    matchAnyDucky: settings.matchAnyDuckyUSBKeyboard,
+                    customHardwareIDs: customIDs
+                )
             }
             let currentDuckyIDs = Set(matched.map(\.id))
 
@@ -232,18 +286,24 @@ public final class KeyboardMapperController: ObservableObject {
                 && !servicesChanged
                 && (reason == DeviceMonitorEvent.hidDeviceConnected.rawValue || reason == DeviceMonitorEvent.hidDeviceDisconnected.rawValue)
 
-            if isUnrelatedHIDChurn && isMappingEnabled && !activeRules.isEmpty && currentDuckyIDs.isSubset(of: mappedDeviceIDs) {
-                var allStillActive = true
-                for device in matched {
-                    let active = (try? await backend.readActiveMappingStatus(for: device)) ?? false
-                    if !active {
-                        allStillActive = false
-                        break
+            if isUnrelatedHIDChurn {
+                if isMappingEnabled && !activeRules.isEmpty && currentDuckyIDs.isSubset(of: mappedDeviceIDs) {
+                    var allStillActive = true
+                    for device in matched {
+                        let active = (try? await backend.readActiveMappingStatus(for: device)) ?? false
+                        if !active {
+                            allStillActive = false
+                            break
+                        }
                     }
-                }
-                if allStillActive {
+                    if allStillActive {
+                        reconcileMissionControlMonitor()
+                        status = .duckyDetectedMapped(count: matched.count)
+                        return
+                    }
+                } else if !isMappingEnabled && mappedDeviceIDs.isEmpty {
                     reconcileMissionControlMonitor()
-                    status = .duckyDetectedMapped(count: matched.count)
+                    status = .duckyDetectedUnmapped(count: matched.count)
                     return
                 }
             }
@@ -266,7 +326,7 @@ public final class KeyboardMapperController: ObservableObject {
             return
         }
 
-        // Register/unregister the zero-permission Carbon F19 hotkey FIRST so `activeRules` selects `.f19`.
+        // Reconcile the Mission Control hotkey/Fn+Up monitor before applying HID key rules.
         reconcileMissionControlMonitor()
         let rules = activeRules
 

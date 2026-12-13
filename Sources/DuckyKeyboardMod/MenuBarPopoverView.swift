@@ -171,17 +171,50 @@ struct MenuBarPopoverView: View {
                     swapLeftAltCmd: controller.settings.swapLeftAltAndCommand
                 )
             } else {
-                HStack(spacing: 10) {
-                    Image(systemName: "cable.connector.slash")
-                        .font(.system(size: 18))
-                        .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Waiting for Ducky One on USB")
-                            .font(.system(size: 12, weight: .medium))
-                        Text("Plug in your Ducky One keyboard via USB. PC-to-Mac mapping applies automatically without affecting Apple keyboards.")
-                            .font(.system(size: 11))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "cable.connector.slash")
+                            .font(.system(size: 18))
                             .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Waiting for Ducky One on USB")
+                                .font(.system(size: 12, weight: .medium))
+                            Text("Plug in your Ducky One keyboard via USB. PC-to-Mac mapping applies automatically without affecting Apple keyboards.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+
+                    if !controller.unmatchedUSBKeyboards.isEmpty {
+                        Divider()
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Other USB HID Keyboards Connected")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+
+                            ForEach(controller.unmatchedUSBKeyboards) { kb in
+                                HStack(spacing: 6) {
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(kb.productName)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .lineLimit(1)
+                                        Text("\(kb.hardwareIdentifier)\(kb.manufacturer.map { " · \($0)" } ?? "")")
+                                            .font(.system(size: 9.5, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Button("Map") {
+                                        controller.approveCustomKeyboard(kb)
+                                    }
+                                    .font(.system(size: 10, weight: .medium))
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                    .help("Always recognize and map \(kb.productName) (\(kb.hardwareIdentifier))")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -237,17 +270,18 @@ struct MenuBarPopoverView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Toggle("Fn + PgUp / PgDn → Volume Up / Down", isOn: $controller.settings.mapFnPageUpDownToVolume)
+                    Toggle("Home / End → Volume Up / Down", isOn: $controller.settings.mapFnPageUpDownToVolume)
                         .font(.system(size: 11.5))
-                    Text("Adjusts currently selected macOS audio output")
+                    Text("SF: Fn+PgUp/PgDn · Mini: Fn+[/'] · TKL/Full: Home/End")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 20)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Toggle("Fn + ↑ (Up Arrow) → Mission Control", isOn: $controller.settings.mapFnUpArrowToMissionControl)
+                    Toggle("Fn + ↑ / F19 → Mission Control", isOn: $controller.settings.mapFnUpArrowToMissionControl)
                         .font(.system(size: 11.5))
+                        .help("Triggers Mission Control on Fn+↑ or F19 (zero-permission Carbon hotkey for Ducky Macro bindings)")
 
                     Text(controller.isNativeMissionControlActive
                          ? "Active · Zooms out all windows across all displays"
@@ -389,11 +423,28 @@ struct MenuBarPopoverView: View {
                                         .font(.system(size: 11, weight: .medium))
                                         .lineLimit(1)
                                     Spacer()
+                                    if kb.isUSB {
+                                        if controller.isCustomApproved(kb) {
+                                            Button("Remove") {
+                                                controller.removeCustomKeyboard(kb)
+                                            }
+                                            .font(.system(size: 9.5))
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.mini)
+                                        } else if !reason.isMatch {
+                                            Button("Map") {
+                                                controller.approveCustomKeyboard(kb)
+                                            }
+                                            .font(.system(size: 9.5))
+                                            .buttonStyle(.bordered)
+                                            .controlSize(.mini)
+                                        }
+                                    }
                                     Text(kb.transport)
                                         .font(.system(size: 9.5, design: .monospaced))
                                         .foregroundStyle(.secondary)
                                 }
-                                Text("\(kb.hardwareIdentifier) · \(reason.description)")
+                                Text("\(kb.hardwareIdentifier)\(kb.manufacturer.map { " · \($0)" } ?? "") · \(reason.description)")
                                     .font(.system(size: 9.5))
                                     .foregroundStyle(.secondary)
                                     .padding(.leading, 14)

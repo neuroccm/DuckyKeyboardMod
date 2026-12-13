@@ -28,13 +28,15 @@
 - **Customizable PC → Mac Mapping Rules:**
   - Swap **Left Alt ↔ Left ⌘ Command (Win)** (default: ON)
   - Swap **Right Alt ↔ Right ⌘ Command (Win)** (default: ON)
-  - **`Fn + PgUp` / `Fn + PgDn` → Volume Up / Volume Down** on the currently selected macOS audio output with native HUD & key repeat (default: ON)
-  - **`Fn + ↑` (Up Arrow) → Mission Control** (all windows zoomed out across all displays; default: ON)
+  - **`Home` / `End` (`SF: Fn+PgUp/PgDn`, `Mini: Fn+[/']`) → Volume Up / Volume Down** on the currently selected macOS audio output with native HUD & key repeat (default: ON)
+  - **`Fn + ↑` / `F19` → Mission Control** (all windows zoomed out across all displays; default: ON)
   - Map **Print Screen / Scroll Lock / Pause → F13 / F14 / F15** (default: ON)
   - Remap **Menu (App) key** → Right ⌘ Command, Right ⌥ Option, or Unchanged (default: Right ⌘)
   - Optional **Caps Lock** → ⎋ Escape or ⌃ Left Control
   - Optional **ISO `§ / ±` ↔ `` ` / ~ ``** swap
-  - Optional **Match any Ducky USB keyboard** (expands matching beyond Ducky One series)
+  - Supports **all Ducky One 2 USB models** (TKL `DKON1887`/`DKON1787`, Full-size `DKON1808`, RGB, SF, Mini, Mecha Mini/SF, Pro, Horizon/Skyline/Tuxedo/Midnight/Backlit; Holtek `0x04D9` / Nuvoton `0x0416` / DuckyChannel `0x3233`, including generic `"USB-HID Keyboard"` / `"Ducky Keyboard"` descriptors enriched via IOKit `IOUSBHostDevice`) plus One & One 3
+  - One-click **Map** button for any connected USB keyboard in the popover/diagnostics (persisted by `VID:PID`) while leaving Bluetooth/built-in Apple keyboards untouched
+  - Optional **Match any Ducky USB keyboard** (expands matching beyond Ducky One series to Shine, Miya, Origin, etc.)
 - **Clean Lifecycle:** Optional **Launch at Login** (`SMAppService.mainApp`), a native **About** window with custom hero artwork and build info, bespoke macOS squircle app icon, auto-incrementing build numbers, and automatic restoration to default PC layout on app quit.
 
 ## Build & Run

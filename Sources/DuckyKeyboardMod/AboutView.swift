@@ -156,8 +156,8 @@ struct AboutView: View {
                     )
                     AboutFeatureRow(
                         icon: "keyboard",
-                        title: "Built for Ducky One Series",
-                        subtitle: "Supports Ducky One, One 2, One 2 SF, One 2 Mini, One 2 TKL & One 3"
+                        title: "Built for All Ducky One Series",
+                        subtitle: "Supports all One 2 models (DKON1887 TKL, Full, RGB, SF, Mini, Mecha, Pro) plus One & One 3"
                     )
                 }
 

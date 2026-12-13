@@ -48,7 +48,9 @@ public final class HIDUtilBackend: KeyboardHIDBackend, Sendable {
             #"{"PrimaryUsagePage":1,"PrimaryUsage":6}"#
         ])
         let records = Self.parseNDJSON(output)
-        return HIDKeyboardDevice.groupFromServices(records)
+        let keyboards = HIDKeyboardDevice.groupFromServices(records)
+        let usbDescriptors = IOUSBMetadataReader.readConnectedUSBDevices()
+        return IOUSBMetadataReader.enrichKeyboards(keyboards, with: usbDescriptors)
     }
 
     public func applyMapping(_ rules: [KeyMappingRule], to device: HIDKeyboardDevice) async throws {
@@ -141,9 +143,41 @@ public final class HIDUtilBackend: KeyboardHIDBackend, Sendable {
     }
 
     /// Parses output from `hidutil property --matching ... --get UserKeyMapping`.
-    /// Returns true only when at least one active mapping is present AND no matched service reports `(null)`.
+    /// Returns true only when at least one matched HID service is reported AND EVERY matched service
+    /// has an active non-empty mapping (catching both `(null)` and empty `()` on secondary NKRO/6KRO interfaces).
     public static func parseHasActiveUserKeyMapping(_ output: String) -> Bool {
-        output.contains("HIDKeyboardModifierMappingSrc") && !output.contains("(null)")
+        var serviceBlocks: [String] = []
+        var currentBlockLines: [String] = []
+
+        for rawLine in output.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let line = String(rawLine)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("RegistryID") && trimmed.contains("Key") && trimmed.contains("Value") {
+                continue
+            }
+
+            if line.contains("UserKeyMapping") {
+                if !currentBlockLines.isEmpty {
+                    serviceBlocks.append(currentBlockLines.joined(separator: "\n"))
+                    currentBlockLines.removeAll(keepingCapacity: true)
+                }
+                currentBlockLines.append(line)
+            } else if !currentBlockLines.isEmpty {
+                currentBlockLines.append(line)
+            }
+        }
+
+        if !currentBlockLines.isEmpty {
+            serviceBlocks.append(currentBlockLines.joined(separator: "\n"))
+        }
+
+        guard !serviceBlocks.isEmpty else {
+            return false
+        }
+
+        return serviceBlocks.allSatisfy { block in
+            block.contains("HIDKeyboardModifierMappingSrc") && !block.contains("(null)")
+        }
     }
 
     // MARK: - Process Execution
@@ -177,12 +211,24 @@ public final class HIDUtilBackend: KeyboardHIDBackend, Sendable {
 
         try process.run()
 
+        // Read stderr concurrently to avoid pipe buffer deadlocks if both streams produce large output.
+        final class DataBox: @unchecked Sendable {
+            var data = Data()
+        }
+        let stderrBox = DataBox()
+        let readGroup = DispatchGroup()
+        readGroup.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            stderrBox.data = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+            readGroup.leave()
+        }
+
         let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-        let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+        readGroup.wait()
         process.waitUntilExit()
 
         let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
-        let stderr = String(data: stderrData, encoding: .utf8) ?? ""
+        let stderr = String(data: stderrBox.data, encoding: .utf8) ?? ""
 
         guard process.terminationStatus == 0 else {
             throw HIDBackendError.commandFailed(exitCode: process.terminationStatus, stderr: stderr)

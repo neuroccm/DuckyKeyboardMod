@@ -129,6 +129,37 @@ struct MappingRulesTests {
         100008ed6   UserKeyMapping   (null)
         """
         #expect(!HIDUtilBackend.parseHasActiveUserKeyMapping(partialNullOutput))
+
+        let partialEmptyArrayOutput = """
+        RegistryID  Key                   Value
+        100008ed0   UserKeyMapping   (
+            {
+                HIDKeyboardModifierMappingDst = 30064771299;
+                HIDKeyboardModifierMappingSrc = 30064771298;
+            }
+        )
+        100008ed6   UserKeyMapping   (
+        )
+        """
+        #expect(!HIDUtilBackend.parseHasActiveUserKeyMapping(partialEmptyArrayOutput))
+
+        let bothActiveOutput = """
+        RegistryID  Key                   Value
+        100008ed0   UserKeyMapping   (
+            {
+                HIDKeyboardModifierMappingDst = 30064771299;
+                HIDKeyboardModifierMappingSrc = 30064771298;
+            }
+        )
+        100008ed6   UserKeyMapping   (
+            {
+                HIDKeyboardModifierMappingDst = 30064771299;
+                HIDKeyboardModifierMappingSrc = 30064771298;
+            }
+        )
+        """
+        #expect(HIDUtilBackend.parseHasActiveUserKeyMapping(bothActiveOutput))
+        #expect(!HIDUtilBackend.parseHasActiveUserKeyMapping(""))
     }
 
     @Test("Persists and reloads MappingSettings cleanly in UserDefaults")

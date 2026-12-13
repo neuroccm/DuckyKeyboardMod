@@ -191,6 +191,7 @@ public struct MappingSettings: Codable, Equatable, Sendable {
     public var swapIsoSectionAndGrave: Bool
     public var matchAnyDuckyUSBKeyboard: Bool
     public var restorePCMappingOnQuit: Bool
+    public var customHardwareIDs: [DuckyDeviceMatcher.HardwareIDPair]
 
     public static let defaultsKey = "com.duckykeyboardmod.mappingSettings.v1"
 
@@ -205,7 +206,8 @@ public struct MappingSettings: Codable, Equatable, Sendable {
         capsLockBehavior: CapsLockBehavior = .unchanged,
         swapIsoSectionAndGrave: Bool = false,
         matchAnyDuckyUSBKeyboard: Bool = false,
-        restorePCMappingOnQuit: Bool = true
+        restorePCMappingOnQuit: Bool = true,
+        customHardwareIDs: [DuckyDeviceMatcher.HardwareIDPair] = []
     ) {
         self.autoMapOnConnect = autoMapOnConnect
         self.swapLeftAltAndCommand = swapLeftAltAndCommand
@@ -218,9 +220,10 @@ public struct MappingSettings: Codable, Equatable, Sendable {
         self.swapIsoSectionAndGrave = swapIsoSectionAndGrave
         self.matchAnyDuckyUSBKeyboard = matchAnyDuckyUSBKeyboard
         self.restorePCMappingOnQuit = restorePCMappingOnQuit
+        self.customHardwareIDs = customHardwareIDs
     }
 
-    /// Backward-compatible decoder so upgrades from Build 1/2 seamlessly enable the new Fn shortcuts.
+    /// Backward-compatible decoder so upgrades from earlier builds seamlessly preserve settings and defaults.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         autoMapOnConnect = try container.decodeIfPresent(Bool.self, forKey: .autoMapOnConnect) ?? true
@@ -234,6 +237,7 @@ public struct MappingSettings: Codable, Equatable, Sendable {
         swapIsoSectionAndGrave = try container.decodeIfPresent(Bool.self, forKey: .swapIsoSectionAndGrave) ?? false
         matchAnyDuckyUSBKeyboard = try container.decodeIfPresent(Bool.self, forKey: .matchAnyDuckyUSBKeyboard) ?? false
         restorePCMappingOnQuit = try container.decodeIfPresent(Bool.self, forKey: .restorePCMappingOnQuit) ?? true
+        customHardwareIDs = try container.decodeIfPresent([DuckyDeviceMatcher.HardwareIDPair].self, forKey: .customHardwareIDs) ?? []
     }
 
     /// Generates the deduplicated list of `KeyMappingRule` entries for macOS HID remapping.

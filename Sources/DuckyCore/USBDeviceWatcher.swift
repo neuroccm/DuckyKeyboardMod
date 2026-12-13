@@ -26,6 +26,7 @@ public final class IOKitUSBDeviceWatcher: DeviceEventMonitor, @unchecked Sendabl
 
     private var eventHandler: (@Sendable (DeviceMonitorEvent) -> Void)?
     private var pendingDebounceWorkItem: DispatchWorkItem?
+    private var pendingEvent: DeviceMonitorEvent?
     private var isRunning = false
 
     public init(debounceInterval: TimeInterval = 0.25) {
@@ -52,6 +53,7 @@ public final class IOKitUSBDeviceWatcher: DeviceEventMonitor, @unchecked Sendabl
             isRunning = false
             pendingDebounceWorkItem?.cancel()
             pendingDebounceWorkItem = nil
+            pendingEvent = nil
             eventHandler = nil
 
             if let observer = wakeObserver {
@@ -146,12 +148,26 @@ public final class IOKitUSBDeviceWatcher: DeviceEventMonitor, @unchecked Sendabl
 
     private func scheduleEventLocked(_ event: DeviceMonitorEvent, customDelay: TimeInterval? = nil) {
         guard isRunning else { return }
-        pendingDebounceWorkItem?.cancel()
 
-        let delay = customDelay ?? debounceInterval
+        // Preserve pending sleep/wake recovery so unrelated HID arrival/removal during wake
+        // cannot downgrade `.systemDidWake` or fire prematurely before USB hubs finish enumerating.
+        let effectiveEvent: DeviceMonitorEvent
+        let delay: TimeInterval
+        if pendingEvent == .systemDidWake && event != .systemDidWake {
+            effectiveEvent = .systemDidWake
+            delay = max(customDelay ?? debounceInterval, 1.0)
+        } else {
+            effectiveEvent = event
+            delay = customDelay ?? debounceInterval
+        }
+
+        pendingDebounceWorkItem?.cancel()
+        pendingEvent = effectiveEvent
+
         let workItem = DispatchWorkItem { [weak self] in
             guard let self, self.isRunning, let handler = self.eventHandler else { return }
-            handler(event)
+            self.pendingEvent = nil
+            handler(effectiveEvent)
         }
         pendingDebounceWorkItem = workItem
         queue.asyncAfter(deadline: .now() + delay, execute: workItem)
